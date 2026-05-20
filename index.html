@@ -171,8 +171,9 @@ table.data-tbl input.name-inp{text-align:left;}
     <p>PowerUp Ready - 2-Year Financial Projections</p>
   </div>
   <div class="header-actions">
-    <button class="btn btn-secondary btn-sm" onclick="saveData()">&#128190; Save</button>
-    <button class="btn btn-accent btn-sm" onclick="generatePDF()">&#8659; Download PDF</button>
+    <button class="btn btn-secondary btn-sm" onclick="loadFromFile()" title="Open a previously saved forecast file">&#128194; Open File</button>
+    <button class="btn btn-accent btn-sm" onclick="saveToFile()" title="Save your work as a file on your computer">&#8659; Save to My Computer</button>
+    <button class="btn btn-secondary btn-sm" onclick="generatePDF()">&#128195; Download PDF</button>
   </div>
 </header>
 
@@ -237,7 +238,10 @@ table.data-tbl input.name-inp{text-align:left;}
     </div>
   </div>
   <div class="card-note">
-    &#128161; <strong>Tip:</strong> This forecast is designed for the <strong>2026-2027 and 2027-2028</strong> program years. If you are planning to launch your business, set your start date to the month you expect to begin earning revenue (e.g., October 2026 gives you Year 1: Oct 2026 - Sep 2027, Year 2: Oct 2027 - Sep 2028). If your business is already operating, you can set an earlier date such as your actual launch month - the forecast will reflect your real timeline. There is no single right answer: use the date that best matches how you are planning your projections.
+    &#128161; <strong>Forecast period:</strong> This tool is designed for the <strong>2026-2027 and 2027-2028</strong> program years. If you are planning to launch, set your start date to the month you expect to begin earning revenue (e.g., October 2026 gives Year 1: Oct 2026 - Sep 2027, Year 2: Oct 2027 - Sep 2028). If your business is already running, use your actual launch month - the forecast will follow your real timeline. There is no single right answer: choose the date that best fits how you are planning your projections.
+  </div>
+  <div class="card-note" style="background:#E8F5E9;border-color:#81C784;color:#2E7D32;">
+    &#128190; <strong>Saving your work:</strong> This app does not store your data anywhere online. To save your progress and come back later, click <strong>"Save to My Computer"</strong> in the top bar - this downloads a file to your computer. Next time you open this page, click <strong>"Open File"</strong> to load it back and pick up where you left off. You can move freely between all steps without losing anything.
   </div>
   <div class="nav-btns">
     <div></div>
@@ -485,7 +489,7 @@ table.data-tbl input.name-inp{text-align:left;}
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn btn-primary" onclick="generatePDF()">&#8659; Download PDF</button>
-        <button class="btn btn-accent" onclick="saveData()">&#128190; Save Progress</button>
+        <button class="btn btn-accent" onclick="saveToFile()">&#128190; Save to My Computer</button>
       </div>
     </div>
   </div>
@@ -957,12 +961,14 @@ function renderIncomeTable(sales, exp, ni, labels) {
 // ── NAVIGATION ────────────────────────────────────────────────────────────────
 let currentStep = 0;
 function goStep(n) {
+  syncFields(); // always capture any typed-but-not-yet-synced values before switching
   document.querySelectorAll('.step-panel').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.step-item').forEach(p=>p.classList.remove('active'));
   document.getElementById('step-'+n).classList.add('active');
   document.getElementById('snav-'+n).classList.add('active');
   currentStep = n;
   window.scrollTo(0,0);
+  // Re-render dynamic sections from S so they always reflect latest state
   if (n===2) { renderProductsList(); renderSalesTable(); }
   if (n===3) renderExpensesList();
   if (n===4) recalcAll();
@@ -981,50 +987,96 @@ function onStartDateChange() {
   recalcAll();
 }
 
-// ── SAVE / LOAD ───────────────────────────────────────────────────────────────
-function autosave() {
-  clearTimeout(saveTimer);
-  // sync simple fields
-  ['bizName','ownerName','industry','startDate','program','phone','email','advisor'].forEach(k=>{
-    const el=document.getElementById('f_'+k.replace(/([A-Z])/g,'_$1').toLowerCase());
-    if(el) S[k]=el.value;
+// ── FIELD MAP (used by sync and restore) ─────────────────────────────────────
+const FIELD_MAP = {
+  f_biz_name:'bizName', f_owner_name:'ownerName', f_industry:'industry',
+  f_start_date:'startDate', f_program:'program', f_phone:'phone',
+  f_email:'email', f_advisor:'advisor',
+  f_equity:'equity', f_loans:'loans',
+  f_other_funding:'otherFunding', f_other_funding_desc:'otherFundingDesc',
+  f_cogs_pct:'cogsPct', f_cogs_fixed:'cogsFixed',
+  f_cash_pct:'cashPct', f_opening_balance:'openingBalance'
+};
+
+// Sync all form fields -> S (call before navigating away or saving)
+function syncFields() {
+  Object.entries(FIELD_MAP).forEach(([eid,sk])=>{
+    const el = document.getElementById(eid);
+    if (el) S[sk] = el.value;
   });
-  S.cogsPct   = document.getElementById('f_cogs_pct')?.value || 0;
-  S.cogsFixed = document.getElementById('f_cogs_fixed')?.value || 0;
-  S.cashPct   = document.getElementById('f_cash_pct')?.value || 100;
-  S.openingBalance = document.getElementById('f_opening_balance')?.value || 0;
-  S.equity    = document.getElementById('f_equity')?.value || 0;
-  S.loans     = document.getElementById('f_loans')?.value || 0;
-  S.otherFunding = document.getElementById('f_other_funding')?.value || 0;
-  saveTimer = setTimeout(saveData, 1500);
 }
-function saveData() {
-  autosave();
-  try {
-    localStorage.setItem(SK, JSON.stringify(S));
-    showToast('Progress saved');
-  } catch(e) { showToast('Could not save - storage full. Download PDF to preserve your work.'); }
+
+// Restore form fields from S (call after loading a file or on init)
+function restoreFields() {
+  Object.entries(FIELD_MAP).forEach(([eid,sk])=>{
+    const el = document.getElementById(eid);
+    if (el) el.value = S[sk] || '';
+  });
 }
-function loadData() {
-  const raw = localStorage.getItem(SK);
-  if (!raw) return;
-  try {
-    const d = JSON.parse(raw);
-    Object.assign(S, d);
-    // restore form fields
-    const fmap = {f_biz_name:'bizName',f_owner_name:'ownerName',f_industry:'industry',
-      f_start_date:'startDate',f_program:'program',f_phone:'phone',f_email:'email',
-      f_advisor:'advisor',f_equity:'equity',f_loans:'loans',
-      f_other_funding:'otherFunding',f_other_funding_desc:'otherFundingDesc',
-      f_cogs_pct:'cogsPct',f_cogs_fixed:'cogsFixed',
-      f_cash_pct:'cashPct',f_opening_balance:'openingBalance'};
-    Object.entries(fmap).forEach(([eid,sk])=>{const e=document.getElementById(eid);if(e)e.value=S[sk]||'';});
-    renderAssets();
-    renderProductsList();
-    renderSalesTable();
-    renderExpensesList();
-    recalcAll();
-  } catch(e) { console.warn('Load failed',e); }
+
+// Mark unsaved changes in header
+function markUnsaved() {
+  clearTimeout(saveTimer);
+  const btn = document.querySelector('[onclick="saveToFile()"]');
+  if (btn && !btn.textContent.includes('*')) btn.textContent = '↓ Save to My Computer *';
+}
+function markSaved() {
+  const btns = document.querySelectorAll('[onclick="saveToFile()"]');
+  btns.forEach(b=>{ b.innerHTML='&#8659; Save to My Computer'; });
+}
+
+function autosave() {
+  syncFields();
+  markUnsaved();
+}
+
+// ── SAVE TO COMPUTER ──────────────────────────────────────────────────────────
+function saveToFile() {
+  syncFields();
+  const json = JSON.stringify(S, null, 2);
+  const blob = new Blob([json], {type:'application/json'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url;
+  const fname = (S.bizName || 'forecast').replace(/[^a-z0-9_-]/gi,'_');
+  a.download = fname + '_financial_forecast.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  markSaved();
+  showToast('Saved! Find the file in your Downloads folder.');
+}
+
+// ── LOAD FROM FILE ────────────────────────────────────────────────────────────
+function loadFromFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json';
+  input.onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = evt => {
+      try {
+        const d = JSON.parse(evt.target.result);
+        // Merge loaded data into S, keeping defaults for any missing keys
+        Object.keys(d).forEach(k => { if (k in S) S[k] = d[k]; });
+        restoreFields();
+        renderAssets();
+        renderProductsList();
+        renderSalesTable();
+        renderExpensesList();
+        recalcAll();
+        markSaved();
+        showToast('File loaded! Your saved work has been restored.');
+      } catch(err) {
+        alert('Could not load this file. Please make sure you are opening a file previously saved from this app.');
+      }
+    };
+    reader.readAsText(file);
+  };
+  input.click();
 }
 
 // ── TOAST ─────────────────────────────────────────────────────────────────────
@@ -1120,18 +1172,22 @@ function generatePDF() {
 
 // ── INIT ──────────────────────────────────────────────────────────────────────
 window.addEventListener('load', () => {
-  // default to October 2026 (2026-2027 program year); preserve saved date if present
-  const def = '2026-10-01';
-  const sd = document.getElementById('f_start_date');
-  if (sd && !sd.value) sd.value = def;
-  if (!S.startDate) S.startDate = def;
-
-  loadData();
+  // Default forecast start: October 2026 (2026-2027 program year)
+  if (!S.startDate) S.startDate = '2026-10-01';
+  restoreFields(); // populate form fields from S defaults
   renderAssets();
   renderProductsList();
   renderSalesTable();
   renderExpensesList();
   recalcAll();
+  // Warn before closing if there are unsaved changes
+  window.addEventListener('beforeunload', e => {
+    const btn = document.querySelector('[onclick="saveToFile()"]');
+    if (btn && btn.textContent.includes('*')) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
 });
 </script>
 </body>
