@@ -210,8 +210,8 @@ table.data-tbl input.name-inp{text-align:left;}
         <input type="text" id="f_industry" placeholder="e.g. Food and Beverage, Personal Care, Retail" oninput="autosave()">
       </div>
       <div class="field-group">
-        <label>Business Start Date *</label>
-        <div class="field-hint">This sets the months in your forecast (Month 1 = your start month).</div>
+        <label>Forecast Start Date *</label>
+        <div class="field-hint">When does your forecast begin? Use the month you plan to start earning revenue - or, if your business is already running, use your actual start month.</div>
         <input type="date" id="f_start_date" oninput="autosave(); onStartDateChange()">
       </div>
     </div>
@@ -237,7 +237,7 @@ table.data-tbl input.name-inp{text-align:left;}
     </div>
   </div>
   <div class="card-note">
-    &#128161; <strong>Tip:</strong> Your start date determines the month labels throughout the forecast. For example, if you start in October 2025, your Year 1 months will be October 2025 through September 2026, and Year 2 will be October 2026 through September 2027.
+    &#128161; <strong>Tip:</strong> This forecast is designed for the <strong>2026-2027 and 2027-2028</strong> program years. If you are planning to launch your business, set your start date to the month you expect to begin earning revenue (e.g., October 2026 gives you Year 1: Oct 2026 - Sep 2027, Year 2: Oct 2027 - Sep 2028). If your business is already operating, you can set an earlier date such as your actual launch month - the forecast will reflect your real timeline. There is no single right answer: use the date that best matches how you are planning your projections.
   </div>
   <div class="nav-btns">
     <div></div>
@@ -1120,12 +1120,11 @@ function generatePDF() {
 
 // ── INIT ──────────────────────────────────────────────────────────────────────
 window.addEventListener('load', () => {
-  // set default start date to next month
-  const d = new Date(); d.setMonth(d.getMonth()+1);
-  const def = d.getFullYear()+'-'+(String(d.getMonth()+1).padStart(2,'0'))+'-01';
+  // default to October 2026 (2026-2027 program year); preserve saved date if present
+  const def = '2026-10-01';
   const sd = document.getElementById('f_start_date');
   if (sd && !sd.value) sd.value = def;
-  S.startDate = def;
+  if (!S.startDate) S.startDate = def;
 
   loadData();
   renderAssets();
