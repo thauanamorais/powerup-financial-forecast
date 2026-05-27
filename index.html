@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PowerUp Financial Forecast Builder</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -178,7 +178,7 @@ table.data-tbl input.name-inp{text-align:left;}
   <div class="header-actions">
     <button class="btn btn-secondary btn-sm" onclick="loadFromFile()" title="Open a previously saved forecast file">&#128194; Open File</button>
     <button class="btn btn-accent btn-sm" onclick="saveToFile()" title="Save your work as a file on your computer">&#8659; Save to My Computer</button>
-    <button class="btn btn-secondary btn-sm" onclick="generatePDF()">&#128195; Download PDF</button>
+    <button class="btn btn-secondary btn-sm" onclick="downloadExcel()">&#128202; Download Excel</button>
   </div>
 </header>
 
@@ -270,7 +270,7 @@ table.data-tbl input.name-inp{text-align:left;}
       </div>
       <div style="background:#eef0f9;border-radius:8px;padding:12px;cursor:pointer;border:1.5px solid transparent;transition:border .15s;" onclick="goStep(5)" onmouseover="this.style.borderColor='#30347E'" onmouseout="this.style.borderColor='transparent'">
         <div style="font-weight:700;font-size:.82rem;color:var(--secondary);margin-bottom:4px;">6. Summary &amp; Export</div>
-        <div style="font-size:.76rem;color:var(--light);">Your full 2-year picture with charts, break-even, and a PDF you can share with your advisor.</div>
+        <div style="font-size:.76rem;color:var(--light);">Your full 2-year picture with charts, break-even, and an Excel spreadsheet you can download and edit.</div>
       </div>
     </div>
   </div>
@@ -519,7 +519,7 @@ table.data-tbl input.name-inp{text-align:left;}
         <p style="font-size:.85rem;color:var(--light);">Download your 2-year financial forecast as a PDF to share with your advisor or include in your business plan.</p>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button class="btn btn-primary" onclick="generatePDF()">&#8659; Download PDF</button>
+        <button class="btn btn-primary" onclick="downloadExcel()">&#8659; Download Excel</button>
         <button class="btn btn-accent" onclick="saveToFile()">&#128190; Save to My Computer</button>
       </div>
     </div>
@@ -1122,87 +1122,232 @@ function showToast(msg) {
   setTimeout(()=>t.classList.remove('show'), 2500);
 }
 
-// ── PDF ───────────────────────────────────────────────────────────────────────
-function generatePDF() {
-  if (typeof html2pdf === 'undefined') { alert('PDF library loading - check internet connection.'); return; }
+// ── EXCEL EXPORT ─────────────────────────────────────────────────────────────
+function downloadExcel() {
+  if (typeof XLSX === 'undefined') { alert('Excel library loading - check internet connection and try again.'); return; }
+  syncFields();
   const {sales, exp, ni, cf} = fullCalc();
   const labels = getMonthLabels();
-  const y1s = sales.slice(0,12).reduce((a,b)=>a+b,0);
-  const y2s = sales.slice(12).reduce((a,b)=>a+b,0);
-  const y1n = ni.slice(0,12).reduce((a,b)=>a+b,0);
-  const y2n = ni.slice(12).reduce((a,b)=>a+b,0);
-  const growth = y1s > 0 ? ((y2s-y1s)/y1s*100).toFixed(0)+'%' : '-';
-  let cumNI=0, beMo='-';
-  for(let i=0;i<24;i++){cumNI+=ni[i];if(cumNI>=0){beMo=labels[i];break;}}
-
-  document.getElementById('pdf-biz-name').textContent = S.bizName || 'Business Name';
-  document.getElementById('pdf-meta').innerHTML =
-    (S.ownerName?'<strong>'+esc(S.ownerName)+'</strong><br>':'')
-    +(S.email?esc(S.email)+'<br>':'')
-    +(S.startDate?'Forecast Start: '+esc(S.startDate)+'<br>':'')
-    +'Program: '+esc(S.program||'PowerUp Ready');
-
-  const mkTblRow = (lbl, data, cls='') =>
-    '<tr class="'+(cls?cls+'-row':'')+'"><td>'+esc(lbl)+'</td>'+data.map(v=>'<td>'+fmt(v,0)+'</td>').join('')+'<td>'+fmt(data.reduce((a,b)=>a+b,0),0)+'</td></tr>';
-
-  const y1Labels = labels.slice(0,12).map(l=>l.split(' ')[0]);
-  const colHeaders = '<tr><th>Item</th>'+y1Labels.map(l=>'<th>'+l+'</th>').join('')+'<th>Total</th></tr>';
-
-  const body = document.getElementById('pdf-body');
-  body.innerHTML = `
-    <h2>Financial Summary</h2>
-    <div class="kpi-row">
-      <div class="kpi-item"><div class="val">${fmt(y1s,0)}</div><div class="lbl">Year 1 Sales</div></div>
-      <div class="kpi-item"><div class="val">${fmt(y2s,0)}</div><div class="lbl">Year 2 Sales</div></div>
-      <div class="kpi-item"><div class="val">${fmt(y1n,0)}</div><div class="lbl">Year 1 Net Income</div></div>
-      <div class="kpi-item"><div class="val">${fmt(y2n,0)}</div><div class="lbl">Year 2 Net Income</div></div>
-      <div class="kpi-item"><div class="val">${beMo}</div><div class="lbl">Break-Even Month</div></div>
-      <div class="kpi-item"><div class="val">${growth}</div><div class="lbl">Sales Growth</div></div>
-    </div>
-    <h2>Year 1 - Sales Forecast (${labels[0]} - ${labels[11]})</h2>
-    <table><thead>${colHeaders}</thead><tbody>
-    ${S.products.map(p=>{const pr=parseFloat(p.price)||0;const data=p.y1.map(u=>(parseFloat(u)||0)*pr);return mkTblRow(esc(p.name)||'Product',data);}).join('')}
-    ${mkTblRow('TOTAL SALES',sales.slice(0,12),'total')}
-    </tbody></table>
-    <h2>Year 2 - Sales Forecast (${labels[12]} - ${labels[23]})</h2>
-    <table><thead><tr><th>Item</th>${labels.slice(12).map(l=>'<th>'+l.split(' ')[0]+'</th>').join('')}<th>Total</th></tr></thead><tbody>
-    ${S.products.map(p=>{const pr=parseFloat(p.price)||0;const data=p.y2.map(u=>(parseFloat(u)||0)*pr);return mkTblRow(esc(p.name)||'Product',data);}).join('')}
-    ${mkTblRow('TOTAL SALES',sales.slice(12),'total')}
-    </tbody></table>
-    <h2>Year 1 - Income Statement</h2>
-    <table><thead>${colHeaders}</thead><tbody>
-    ${mkTblRow('Total Sales',sales.slice(0,12))}
-    ${mkTblRow('Total Expenses',exp.slice(0,12),'total')}
-    ${mkTblRow('Net Income',ni.slice(0,12),'grand')}
-    </tbody></table>
-    <h2>Year 2 - Income Statement</h2>
-    <table><thead><tr><th>Item</th>${labels.slice(12).map(l=>'<th>'+l.split(' ')[0]+'</th>').join('')}<th>Total</th></tr></thead><tbody>
-    ${mkTblRow('Total Sales',sales.slice(12))}
-    ${mkTblRow('Total Expenses',exp.slice(12),'total')}
-    ${mkTblRow('Net Income',ni.slice(12),'grand')}
-    </tbody></table>
-    <h2>Cash Flow Summary - Year 1</h2>
-    <table><thead>${colHeaders}</thead><tbody>
-    ${mkTblRow('Total Cash In',cf.cashIn.slice(0,12))}
-    ${mkTblRow('Total Cash Out',cf.cashOut.slice(0,12),'total')}
-    ${mkTblRow('Net Cash',cf.netCash.slice(0,12),'total')}
-    ${mkTblRow('Closing Balance',cf.closing.slice(0,12),'grand')}
-    </tbody></table>`;
-
-  const el = document.getElementById('pdf-tpl');
-  el.style.display = 'block';
+  const y1L = labels.slice(0,12);
+  const y2L = labels.slice(12);
   const fname = (S.bizName||'Financial_Forecast').replace(/[^a-z0-9_-]/gi,'_');
-  showToast('Generating PDF...');
-  html2pdf().set({
-    margin:[20,20,20,20],
-    filename: fname+'_Financial_Forecast.pdf',
-    image:{type:'jpeg',quality:.92},
-    html2canvas:{scale:2,useCORS:true,logging:false},
-    jsPDF:{unit:'mm',format:'letter',orientation:'landscape'}
-  }).from(el).save().then(()=>{
-    el.style.display='none';
-    showToast('PDF downloaded!');
-  }).catch(err=>{ el.style.display='none'; alert('PDF error: '+err); });
+  const fv = v => parseFloat(v)||0;
+  const sum12 = arr => arr.reduce((a,b)=>a+fv(b),0);
+
+  // ── Style definitions ──
+  const HDR  = {font:{bold:true,color:{rgb:'FFFFFF'},sz:10}, fill:{fgColor:{rgb:'30347E'}}, alignment:{horizontal:'center',wrapText:true}};
+  const GOLD = {font:{bold:true,color:{rgb:'2A2A2A'},sz:10}, fill:{fgColor:{rgb:'F2CE75'}}, alignment:{horizontal:'left'}};
+  const TOTL = {font:{bold:true,sz:10}, fill:{fgColor:{rgb:'D8E4FF'}}, numFmt:'$#,##0', alignment:{horizontal:'right'}};
+  const GRTL = {font:{bold:true,color:{rgb:'30347E'},sz:10}, fill:{fgColor:{rgb:'B8C4E8'}}, numFmt:'$#,##0', alignment:{horizontal:'right'}};
+  const MONY = {numFmt:'$#,##0', font:{sz:10}, alignment:{horizontal:'right'}};
+  const INTU = {numFmt:'#,##0',  font:{sz:10}, alignment:{horizontal:'right'}};
+  const LBLS = {font:{sz:10}, alignment:{horizontal:'left'}};
+  const BLDS = {font:{bold:true,sz:10}};
+  const TITL = {font:{bold:true,color:{rgb:'30347E'},sz:13}};
+  const INFO = {font:{sz:10,color:{rgb:'444444'}}};
+
+  const H  = v => ({v,t:'s',s:HDR});
+  const G  = v => ({v,t:'s',s:GOLD});
+  const B  = v => ({v,t:'s',s:BLDS});
+  const L  = v => ({v,t:'s',s:LBLS});
+  const M  = v => ({v:fv(v),t:'n',s:MONY});
+  const MT = v => ({v:fv(v),t:'n',s:TOTL});
+  const MG = v => ({v:fv(v),t:'n',s:GRTL});
+  const I  = v => ({v:fv(v),t:'n',s:INTU});
+  const E  = ()=> ({v:'',t:'s'});
+  const TL = v => ({v,t:'s',s:TITL});
+  const IN = v => ({v,t:'s',s:INFO});
+
+  const addSheet = (wb, name, rows, cols, merges) => {
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    if (cols)   ws['!cols']   = cols.map(w=>({wch:w}));
+    if (merges) ws['!merges'] = merges;
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  };
+
+  const wb = XLSX.utils.book_new();
+
+  // ── SHEET 1: SUMMARY ────────────────────────────────────────────────────────
+  const y1s = sum12(sales.slice(0,12)),  y2s = sum12(sales.slice(12));
+  const y1e = sum12(exp.slice(0,12)),    y2e = sum12(exp.slice(12));
+  const y1n = sum12(ni.slice(0,12)),     y2n = sum12(ni.slice(12));
+  const growth = y1s > 0 ? ((y2s-y1s)/y1s*100).toFixed(1)+'%' : 'N/A';
+  let cumNI=0, beMo='Not yet reached';
+  for(let i=0;i<24;i++){cumNI+=fv(ni[i]);if(cumNI>=0){beMo=labels[i];break;}}
+
+  addSheet(wb, 'Summary', [
+    [TL(S.bizName||'Business Name'), E(), E(), E()],
+    [IN('Financial Forecast - 2-Year Projection'), E(), E(), E()],
+    [E(),E(),E(),E()],
+    [H(''),            H('Year 1'),         H('Year 2'),         H('Change / Note')],
+    [G('Total Sales'),       MT(y1s), MT(y2s), {v:growth,t:'s',s:BLDS}],
+    [G('Total Expenses'),    MT(y1e), MT(y2e), E()],
+    [G('Net Income'),        MG(y1n), MG(y2n), E()],
+    [E(),E(),E(),E()],
+    [G('Break-Even Month'), {v:beMo,t:'s',s:BLDS}, E(), E()],
+    [G('Forecast Period Y1'), {v:y1L[0]+' - '+y1L[11],t:'s',s:LBLS}, E(), E()],
+    [G('Forecast Period Y2'), {v:y2L[0]+' - '+y2L[11],t:'s',s:LBLS}, E(), E()],
+    [E(),E(),E(),E()],
+    [H('Business Information'), H(''), E(), E()],
+    [L('Business Name'),  IN(S.bizName||'')],
+    [L('Owner / Manager'),IN(S.ownerName||'')],
+    [L('Industry'),       IN(S.industry||'')],
+    [L('Email'),          IN(S.email||'')],
+    [L('Phone'),          IN(S.phone||'')],
+    [L('Advisor'),        IN(S.advisor||'')],
+    [L('Forecast Start'), IN(S.startDate||'')],
+    [L('Program'),        IN(S.program||'PowerUp Ready')],
+  ], [32,18,18,20],
+  [{s:{r:0,c:0},e:{r:0,c:3}},{s:{r:1,c:0},e:{r:1,c:3}},{s:{r:12,c:0},e:{r:12,c:1}}]);
+
+  // ── SHEET 2: START-UP COSTS ──────────────────────────────────────────────────
+  const suRows = [
+    [TL('Start-Up Costs'), E(), E()],
+    [E(),E(),E()],
+    [H('Section A - What You Already Own'), H(''), H('Estimated Value')],
+  ];
+  S.assetsOwned.forEach(a => { if(a.name||a.value) suRows.push([L(a.name||''), E(), M(a.value)]); });
+  const ownedTotal = S.assetsOwned.reduce((s,a)=>s+fv(a.value),0);
+  suRows.push([G('Total Owned Assets'), E(), MT(ownedTotal)]);
+  suRows.push([E(),E(),E()]);
+  suRows.push([H('Section B - What You Still Need to Buy'), H(''), H('Estimated Cost')]);
+  S.assetsRequired.forEach(a => { if(a.name||a.cost) suRows.push([L(a.name||''), E(), M(a.cost)]); });
+  const reqTotal = S.assetsRequired.reduce((s,a)=>s+fv(a.cost),0);
+  suRows.push([G('Total Required'), E(), MT(reqTotal)]);
+  suRows.push([MG(ownedTotal+reqTotal), {v:'Total Start-Up Costs',t:'s',s:BLDS}, E()]);
+  suRows.push([E(),E(),E()]);
+  suRows.push([H('Funding Sources'), H(''), H('Amount')]);
+  suRows.push([L('Owner Equity / Savings'), E(), M(S.equity)]);
+  suRows.push([L('Loans'), E(), M(S.loans)]);
+  if (fv(S.otherFunding)) suRows.push([L(S.otherFundingDesc||'Other Funding'), E(), M(S.otherFunding)]);
+  const fundTotal = fv(S.equity)+fv(S.loans)+fv(S.otherFunding);
+  suRows.push([G('Total Funding'), E(), MT(fundTotal)]);
+  addSheet(wb, 'Start-Up Costs', suRows, [36,20,16]);
+
+  // ── SHEET 3: SALES FORECAST ──────────────────────────────────────────────────
+  const sfCols = [24].concat(Array(12).fill(9)).concat([11,13]);
+  const y1header = [H('Product / Service'), ...y1L.map(l=>H(l.split(' ')[0]+'\n'+l.split(' ')[1])), H('Total Units'), H('Total Revenue')];
+  const y2header = [H('Product / Service'), ...y2L.map(l=>H(l.split(' ')[0]+'\n'+l.split(' ')[1])), H('Total Units'), H('Total Revenue')];
+
+  const sfRows = [
+    [TL('Sales Forecast'), ...Array(14).fill(E())],
+    [E(),...Array(14).fill(E())],
+    [H('YEAR 1 - '+y1L[0]+' to '+y1L[11]), ...Array(14).fill(E())],
+    y1header,
+  ];
+  S.products.forEach(p => {
+    const pr = fv(p.price);
+    const units = p.y1.map(u=>fv(u));
+    const totU = sum12(units);
+    const totR = totU * pr;
+    sfRows.push([L(p.name||'Product'), ...units.map(u=>I(u)), I(totU), MT(totR)]);
+  });
+  const y1TotUnits = S.products.reduce((t,p)=>t+sum12(p.y1.map(u=>fv(u))),0);
+  sfRows.push([G('TOTAL REVENUE'), ...sales.slice(0,12).map(v=>MT(v)), I(y1TotUnits), MG(y1s)]);
+  sfRows.push([E(),...Array(14).fill(E())]);
+
+  sfRows.push([H('YEAR 2 - '+y2L[0]+' to '+y2L[11]), ...Array(14).fill(E())]);
+  sfRows.push(y2header);
+  S.products.forEach(p => {
+    const pr = fv(p.price);
+    const units = p.y2.map(u=>fv(u));
+    const totU = sum12(units);
+    const totR = totU * pr;
+    sfRows.push([L(p.name||'Product'), ...units.map(u=>I(u)), I(totU), MT(totR)]);
+  });
+  const y2TotUnits = S.products.reduce((t,p)=>t+sum12(p.y2.map(u=>fv(u))),0);
+  sfRows.push([G('TOTAL REVENUE'), ...sales.slice(12).map(v=>MT(v)), I(y2TotUnits), MG(y2s)]);
+
+  addSheet(wb, 'Sales Forecast', sfRows, sfCols);
+
+  // ── SHEET 4: OPERATING EXPENSES ──────────────────────────────────────────────
+  const expCols = [30].concat(Array(12).fill(9)).concat([12]);
+  const expKeys = Object.keys(S.expenses);
+  const expHdrY1 = [H('YEAR 1 - '+y1L[0]+' to '+y1L[11]), ...y1L.map(l=>H(l.split(' ')[0])), H('Y1 Total')];
+  const expHdrY2 = [H('YEAR 2 - '+y2L[0]+' to '+y2L[11]), ...y2L.map(l=>H(l.split(' ')[0])), H('Y2 Total')];
+
+  const exRows = [[TL('Operating Expenses'), ...Array(13).fill(E())],[E(),...Array(13).fill(E())]];
+
+  if (fv(S.cogsPct)||fv(S.cogsFixed)) {
+    exRows.push([G('Cost of Goods / Materials'), ...Array(12).fill(E()), E()]);
+    if (fv(S.cogsPct)) exRows.push([L('  COGS as % of Sales: '+S.cogsPct+'%'), ...Array(12).fill(E()), E()]);
+    if (fv(S.cogsFixed)) exRows.push([L('  Fixed COGS per Month: $'+S.cogsFixed), ...Array(12).fill(E()), E()]);
+    exRows.push([E(),...Array(13).fill(E())]);
+  }
+
+  exRows.push(expHdrY1);
+  expKeys.forEach(k => {
+    const e = S.expenses[k];
+    const tot = sum12(e.y1);
+    exRows.push([L(e.label), ...e.y1.map(v=>M(v)), MT(tot)]);
+  });
+  exRows.push([G('TOTAL EXPENSES Y1'), ...exp.slice(0,12).map(v=>MT(v)), MG(y1e)]);
+  exRows.push([E(),...Array(13).fill(E())]);
+
+  exRows.push(expHdrY2);
+  expKeys.forEach(k => {
+    const e = S.expenses[k];
+    const tot = sum12(e.y2);
+    exRows.push([L(e.label), ...e.y2.map(v=>M(v)), MT(tot)]);
+  });
+  exRows.push([G('TOTAL EXPENSES Y2'), ...exp.slice(12).map(v=>MT(v)), MG(y2e)]);
+
+  addSheet(wb, 'Operating Expenses', exRows, expCols);
+
+  // ── SHEET 5: INCOME STATEMENT ─────────────────────────────────────────────────
+  const isRows = [
+    [TL('Income Statement'), ...Array(13).fill(E())],
+    [E(),...Array(13).fill(E())],
+    [H('YEAR 1 - '+y1L[0]+' to '+y1L[11]), ...y1L.map(l=>H(l.split(' ')[0])), H('Total')],
+    [G('Total Sales'),    ...sales.slice(0,12).map(v=>MT(v)), MG(y1s)],
+    [G('Total Expenses'), ...exp.slice(0,12).map(v=>MT(v)),   MG(y1e)],
+    [G('Net Income'),     ...ni.slice(0,12).map(v=>MG(v)),    MG(y1n)],
+    [E(),...Array(13).fill(E())],
+    [H('YEAR 2 - '+y2L[0]+' to '+y2L[11]), ...y2L.map(l=>H(l.split(' ')[0])), H('Total')],
+    [G('Total Sales'),    ...sales.slice(12).map(v=>MT(v)), MG(y2s)],
+    [G('Total Expenses'), ...exp.slice(12).map(v=>MT(v)),   MG(y2e)],
+    [G('Net Income'),     ...ni.slice(12).map(v=>MG(v)),    MG(y2n)],
+  ];
+  addSheet(wb, 'Income Statement', isRows, [28].concat(Array(12).fill(9)).concat([12]));
+
+  // ── SHEET 6: CASH FLOW ────────────────────────────────────────────────────────
+  const cfRows = [
+    [TL('Cash Flow Statement'), ...Array(13).fill(E())],
+    [E(),...Array(13).fill(E())],
+    [H('YEAR 1 - '+y1L[0]+' to '+y1L[11]), ...y1L.map(l=>H(l.split(' ')[0])), H('Total')],
+    [L('Opening Balance / Cash on Hand'), M(S.openingBalance), ...Array(11).fill(E()), E()],
+    [G('Cash In'), ...cf.cashIn.slice(0,12).map(v=>MT(v)),   MG(sum12(cf.cashIn.slice(0,12)))],
+    [L('  Sales Receipts ('+S.cashPct+'% of sales)'), ...sales.slice(0,12).map(v=>M(v*(fv(S.cashPct)/100))), E()],
+    [L('  Loans Received'),  ...S.loansReceived.y1.map(v=>M(v)),  M(sum12(S.loansReceived.y1))],
+    [L('  Owner Injection'), ...S.ownerInjection.y1.map(v=>M(v)), M(sum12(S.ownerInjection.y1))],
+    [G('Cash Out'), ...cf.cashOut.slice(0,12).map(v=>MT(v)), MG(sum12(cf.cashOut.slice(0,12)))],
+    [L('  Operating Expenses'), ...exp.slice(0,12).map(v=>M(v)), M(y1e)],
+    [L('  Equipment Purchases'), ...S.equipPurchase.y1.map(v=>M(v)), M(sum12(S.equipPurchase.y1))],
+    [L('  Loan Payments'),   ...S.loanPayments.y1.map(v=>M(v)),   M(sum12(S.loanPayments.y1))],
+    [L('  Personal Draws'),  ...S.personalDraws.y1.map(v=>M(v)),  M(sum12(S.personalDraws.y1))],
+    [L('  Income Tax'),      ...S.incomeTax.y1.map(v=>M(v)),      M(sum12(S.incomeTax.y1))],
+    [G('Net Cash'),          ...cf.netCash.slice(0,12).map(v=>MT(v)), MG(sum12(cf.netCash.slice(0,12)))],
+    [G('Closing Balance'),   ...cf.closing.slice(0,12).map(v=>MG(v)), MG(cf.closing[11])],
+    [E(),...Array(13).fill(E())],
+    [H('YEAR 2 - '+y2L[0]+' to '+y2L[11]), ...y2L.map(l=>H(l.split(' ')[0])), H('Total')],
+    [L('Opening Balance'), M(cf.closing[11]), ...Array(11).fill(E()), E()],
+    [G('Cash In'), ...cf.cashIn.slice(12).map(v=>MT(v)), MG(sum12(cf.cashIn.slice(12)))],
+    [L('  Sales Receipts ('+S.cashPct+'% of sales)'), ...sales.slice(12).map(v=>M(v*(fv(S.cashPct)/100))), E()],
+    [L('  Loans Received'),  ...S.loansReceived.y2.map(v=>M(v)),  M(sum12(S.loansReceived.y2))],
+    [L('  Owner Injection'), ...S.ownerInjection.y2.map(v=>M(v)), M(sum12(S.ownerInjection.y2))],
+    [G('Cash Out'), ...cf.cashOut.slice(12).map(v=>MT(v)), MG(sum12(cf.cashOut.slice(12)))],
+    [L('  Operating Expenses'), ...exp.slice(12).map(v=>M(v)), M(y2e)],
+    [L('  Equipment Purchases'), ...S.equipPurchase.y2.map(v=>M(v)), M(sum12(S.equipPurchase.y2))],
+    [L('  Loan Payments'),   ...S.loanPayments.y2.map(v=>M(v)),   M(sum12(S.loanPayments.y2))],
+    [L('  Personal Draws'),  ...S.personalDraws.y2.map(v=>M(v)),  M(sum12(S.personalDraws.y2))],
+    [L('  Income Tax'),      ...S.incomeTax.y2.map(v=>M(v)),      M(sum12(S.incomeTax.y2))],
+    [G('Net Cash'),          ...cf.netCash.slice(12).map(v=>MT(v)), MG(sum12(cf.netCash.slice(12)))],
+    [G('Closing Balance'),   ...cf.closing.slice(12).map(v=>MG(v)), MG(cf.closing[23])],
+  ];
+  addSheet(wb, 'Cash Flow', cfRows, [32].concat(Array(12).fill(9)).concat([12]));
+
+  XLSX.writeFile(wb, fname+'_Financial_Forecast.xlsx');
+  showToast('Excel spreadsheet downloaded! Open with Microsoft Excel or Google Sheets.');
 }
 
 // ── INIT ──────────────────────────────────────────────────────────────────────
