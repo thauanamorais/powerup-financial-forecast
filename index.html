@@ -97,7 +97,7 @@ table.data-tbl input.name-inp{text-align:left;}
 .kpi-sub{font-size:.72rem;color:var(--light);margin-top:2px;}
 
 /* EXPENSE TOGGLE */
-.exp-row{display:grid;grid-template-columns:200px 100px 1fr auto;gap:8px;align-items:start;margin-bottom:10px;padding:10px;background:#fafbff;border:1px solid var(--border);border-radius:6px;}
+.exp-row{display:grid;grid-template-columns:200px 100px 100px auto;gap:8px;align-items:start;margin-bottom:10px;padding:10px;background:#fafbff;border:1px solid var(--border);border-radius:6px;}
 .exp-months{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin-top:6px;}
 .exp-months input{padding:4px;font-size:.74rem;text-align:right;}
 .exp-expand{grid-column:1/-1;margin-top:4px;}
@@ -835,20 +835,20 @@ function renderExpensesList() {
     const y2tot = e.y2.reduce((a,b)=>a+(parseFloat(b)||0),0);
     return '<div class="exp-row" id="exprow-'+key+'">'
       +'<div><label style="font-size:.78rem;font-weight:600">'+e.label+'</label>'
-      +'<div style="font-size:.72rem;color:var(--light);margin-top:2px">Yr1: '+fmt(y1tot,0)+' &nbsp; Yr2: '+fmt(y2tot,0)+'</div></div>'
+      +'<div class="exp-totals" style="font-size:.72rem;color:var(--light);margin-top:2px">Yr1: '+fmt(y1tot,0)+' &nbsp; Yr2: '+fmt(y2tot,0)+'</div></div>'
       +'<div><label style="font-size:.72rem">Yr1 / Month ($)</label>'
-      +'<input type="number" id="exp-y1-'+key+'" value="'+(e.val1||'')+'" placeholder="0" min="0" step="0.01" oninput="setExpSame(\''+key+'\',\'y1\',this.value)" '+(e.same1?'':'style="opacity:.4"')+'></div>'
+      +'<input type="number" id="exp-y1-'+key+'" value="'+(e.val1||'')+'" placeholder="0" min="0" step="any" onwheel="this.blur()" oninput="setExpSame(\''+key+'\',\'y1\',this.value)" '+(e.same1?'':'style="opacity:.4"')+'></div>'
       +'<div><label style="font-size:.72rem">Yr2 / Month ($)</label>'
-      +'<input type="number" id="exp-y2-'+key+'" value="'+(e.val2||'')+'" placeholder="0" min="0" step="0.01" oninput="setExpSame(\''+key+'\',\'y2\',this.value)" '+(e.same2?'':'style="opacity:.4"')+'></div>'
+      +'<input type="number" id="exp-y2-'+key+'" value="'+(e.val2||'')+'" placeholder="0" min="0" step="any" onwheel="this.blur()" oninput="setExpSame(\''+key+'\',\'y2\',this.value)" '+(e.same2?'':'style="opacity:.4"')+'></div>'
       +'<div style="text-align:right">'
       +'<button class="toggle-link" onclick="toggleExpMonth(\''+key+'\',\'y1\')">&#9660; Y1 by Month</button><br>'
       +'<button class="toggle-link" onclick="toggleExpMonth(\''+key+'\',\'y2\')" style="margin-top:4px">&#9660; Y2 by Month</button></div>'
       +'<div class="exp-expand" id="exp-expand-'+key+'-y1" style="display:none">'
       +'<div style="font-size:.74rem;font-weight:600;color:var(--secondary);margin-bottom:4px">Year 1 - Month by Month</div>'
-      +'<div class="exp-months">'+labels.slice(0,12).map((l,i)=>'<div><div style="font-size:.66rem;text-align:center;color:var(--light)">'+l+'</div><input type="number" value="'+(e.y1[i]||'')+'" placeholder="0" min="0" step="0.01" oninput="setExpMonth(\''+key+'\',\'y1\','+i+',this.value)"></div>').join('')+'</div></div>'
+      +'<div class="exp-months">'+labels.slice(0,12).map((l,i)=>'<div><div style="font-size:.66rem;text-align:center;color:var(--light)">'+l+'</div><input type="number" value="'+(e.y1[i]||'')+'" placeholder="0" min="0" step="any" onwheel="this.blur()" oninput="setExpMonth(\''+key+'\',\'y1\','+i+',this.value)"></div>').join('')+'</div></div>'
       +'<div class="exp-expand" id="exp-expand-'+key+'-y2" style="display:none">'
       +'<div style="font-size:.74rem;font-weight:600;color:var(--secondary);margin-bottom:4px">Year 2 - Month by Month</div>'
-      +'<div class="exp-months">'+labels.slice(12).map((l,i)=>'<div><div style="font-size:.66rem;text-align:center;color:var(--light)">'+l+'</div><input type="number" value="'+(e.y2[i]||'')+'" placeholder="0" min="0" step="0.01" oninput="setExpMonth(\''+key+'\',\'y2\','+i+',this.value)"></div>').join('')+'</div></div>'
+      +'<div class="exp-months">'+labels.slice(12).map((l,i)=>'<div><div style="font-size:.66rem;text-align:center;color:var(--light)">'+l+'</div><input type="number" value="'+(e.y2[i]||'')+'" placeholder="0" min="0" step="any" onwheel="this.blur()" oninput="setExpMonth(\''+key+'\',\'y2\','+i+',this.value)"></div>').join('')+'</div></div>'
       +'</div>';
   }).join('');
 }
@@ -856,7 +856,15 @@ function setExpSame(key, yr, val) {
   S.expenses[key]['val'+(yr==='y1'?1:2)] = val;
   S.expenses[key]['same'+(yr==='y1'?1:2)] = true;
   S.expenses[key][yr] = Array(12).fill(parseFloat(val)||0);
-  autosave(); recalcAll(); renderExpensesList();
+  // Update totals display without destroying the focused input
+  const row = document.getElementById('exprow-'+key);
+  if (row) {
+    const y1tot = S.expenses[key].y1.reduce((a,b)=>a+(parseFloat(b)||0),0);
+    const y2tot = S.expenses[key].y2.reduce((a,b)=>a+(parseFloat(b)||0),0);
+    const totEl = row.querySelector('.exp-totals');
+    if (totEl) totEl.textContent = 'Yr1: '+fmt(y1tot,0)+'   Yr2: '+fmt(y2tot,0);
+  }
+  autosave(); recalcAll();
 }
 function setExpMonth(key, yr, idx, val) {
   S.expenses[key][yr][idx] = parseFloat(val)||0;
@@ -891,7 +899,7 @@ function renderCFTable(cf, sales, exp, labels) {
     const arr = S[row.key][ykey];
     const tot = arr.reduce((a,b)=>a+(parseFloat(b)||0),0);
     return '<tr><td class="lbl">'+row.label+'</td>'
-      +arr.map((v,i)=>'<td><input type="number" value="'+(v||'')+'" placeholder="0" min="0" step="0.01" oninput="S.'+row.key+'.'+ykey+'['+i+']=this.value;autosave();recalcAll()"></td>').join('')
+      +arr.map((v,i)=>'<td><input type="number" value="'+(v||'')+'" placeholder="0" min="0" step="any" onwheel="this.blur()" onchange="S.'+row.key+'.'+ykey+'['+i+']=this.value;autosave();recalcAll()"></td>').join('')
       +'<td class="total">'+fmt(tot,0)+'</td></tr>';
   }).join('');
 
@@ -1135,28 +1143,51 @@ function downloadExcel() {
   const sum12 = arr => arr.reduce((a,b)=>a+fv(b),0);
 
   // ── Style definitions ──
-  const HDR  = {font:{bold:true,color:{rgb:'FFFFFF'},sz:10}, fill:{fgColor:{rgb:'30347E'}}, alignment:{horizontal:'center',wrapText:true}};
-  const GOLD = {font:{bold:true,color:{rgb:'2A2A2A'},sz:10}, fill:{fgColor:{rgb:'F2CE75'}}, alignment:{horizontal:'left'}};
-  const TOTL = {font:{bold:true,sz:10}, fill:{fgColor:{rgb:'D8E4FF'}}, numFmt:'$#,##0', alignment:{horizontal:'right'}};
-  const GRTL = {font:{bold:true,color:{rgb:'30347E'},sz:10}, fill:{fgColor:{rgb:'B8C4E8'}}, numFmt:'$#,##0', alignment:{horizontal:'right'}};
-  const MONY = {numFmt:'$#,##0', font:{sz:10}, alignment:{horizontal:'right'}};
+  const bThin = {style:'thin',color:{rgb:'CCCCCC'}};
+  const bMed  = {style:'medium',color:{rgb:'30347E'}};
+  const bBox  = {top:bMed,bottom:bMed,left:bMed,right:bMed};
+  const bInner= {top:bThin,bottom:bThin,left:bThin,right:bThin};
+  const HDR  = {font:{bold:true,color:{rgb:'FFFFFF'},sz:10}, fill:{fgColor:{rgb:'30347E'}}, alignment:{horizontal:'center',wrapText:true}, border:bInner};
+  const HDR2 = {font:{bold:true,color:{rgb:'FFFFFF'},sz:10}, fill:{fgColor:{rgb:'E06360'}}, alignment:{horizontal:'center',wrapText:true}, border:bInner};
+  const GOLD = {font:{bold:true,color:{rgb:'2A2A2A'},sz:10}, fill:{fgColor:{rgb:'F2CE75'}}, alignment:{horizontal:'left'}, border:bInner};
+  const TOTL = {font:{bold:true,sz:10}, fill:{fgColor:{rgb:'D8E4FF'}}, numFmt:'$#,##0', alignment:{horizontal:'right'}, border:bInner};
+  const GRTL = {font:{bold:true,color:{rgb:'30347E'},sz:10}, fill:{fgColor:{rgb:'B8C4E8'}}, numFmt:'$#,##0', alignment:{horizontal:'right'}, border:bInner};
+  const MONY = {numFmt:'$#,##0', font:{sz:10}, alignment:{horizontal:'right'}, border:bInner};
+  const MPOS = {numFmt:'$#,##0', font:{sz:10,color:{rgb:'1B5E20'}}, fill:{fgColor:{rgb:'E8F5E9'}}, alignment:{horizontal:'right'}, border:bInner};
+  const MNEG = {numFmt:'$#,##0', font:{sz:10,color:{rgb:'B71C1C'}}, fill:{fgColor:{rgb:'FFEBEE'}}, alignment:{horizontal:'right'}, border:bInner};
   const INTU = {numFmt:'#,##0',  font:{sz:10}, alignment:{horizontal:'right'}};
-  const LBLS = {font:{sz:10}, alignment:{horizontal:'left'}};
+  const LBLS = {font:{sz:10}, alignment:{horizontal:'left'}, border:bInner};
   const BLDS = {font:{bold:true,sz:10}};
-  const TITL = {font:{bold:true,color:{rgb:'30347E'},sz:13}};
+  const TITL = {font:{bold:true,color:{rgb:'FFFFFF'},sz:15}, fill:{fgColor:{rgb:'30347E'}}, alignment:{horizontal:'left'}};
+  const SUB  = {font:{bold:false,color:{rgb:'FFFFFF'},sz:10}, fill:{fgColor:{rgb:'30347E'}}, alignment:{horizontal:'left'}};
   const INFO = {font:{sz:10,color:{rgb:'444444'}}};
+  const SECT = {font:{bold:true,color:{rgb:'FFFFFF'},sz:11}, fill:{fgColor:{rgb:'30347E'}}, alignment:{horizontal:'left'}};
+  const SECT2= {font:{bold:true,color:{rgb:'FFFFFF'},sz:11}, fill:{fgColor:{rgb:'E06360'}}, alignment:{horizontal:'left'}};
+  const KPI  = {font:{bold:true,color:{rgb:'30347E'},sz:16}, fill:{fgColor:{rgb:'EEF0F9'}}, alignment:{horizontal:'center'}, border:bBox};
+  const KPIL = {font:{sz:9,color:{rgb:'666666'}}, fill:{fgColor:{rgb:'EEF0F9'}}, alignment:{horizontal:'center'}, border:bBox};
+  const KPIG = {font:{bold:true,color:{rgb:'1B5E20'},sz:16}, fill:{fgColor:{rgb:'E8F5E9'}}, alignment:{horizontal:'center'}, border:bBox};
+  const KPIR = {font:{bold:true,color:{rgb:'B71C1C'},sz:16}, fill:{fgColor:{rgb:'FFEBEE'}}, alignment:{horizontal:'center'}, border:bBox};
 
   const H  = v => ({v,t:'s',s:HDR});
+  const H2 = v => ({v,t:'s',s:HDR2});
   const G  = v => ({v,t:'s',s:GOLD});
   const B  = v => ({v,t:'s',s:BLDS});
   const L  = v => ({v,t:'s',s:LBLS});
   const M  = v => ({v:fv(v),t:'n',s:MONY});
+  const MC = v => ({v:fv(v),t:'n',s:fv(v)>=0?MPOS:MNEG});
   const MT = v => ({v:fv(v),t:'n',s:TOTL});
   const MG = v => ({v:fv(v),t:'n',s:GRTL});
   const I  = v => ({v:fv(v),t:'n',s:INTU});
   const E  = ()=> ({v:'',t:'s'});
   const TL = v => ({v,t:'s',s:TITL});
+  const SB = v => ({v,t:'s',s:SUB});
+  const SC = v => ({v,t:'s',s:SECT});
+  const SC2= v => ({v,t:'s',s:SECT2});
   const IN = v => ({v,t:'s',s:INFO});
+  const KV = v => ({v:fv(v),t:'n',s:KPI,numFmt:'$#,##0'});
+  const KVG= v => ({v:fv(v),t:'n',s:KPIG,numFmt:'$#,##0'});
+  const KVR= v => ({v:fv(v),t:'n',s:fv(v)>=0?KPIG:KPIR,numFmt:'$#,##0'});
+  const KL = v => ({v,t:'s',s:KPIL});
 
   const addSheet = (wb, name, rows, cols, merges) => {
     const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -1171,34 +1202,107 @@ function downloadExcel() {
   const y1s = sum12(sales.slice(0,12)),  y2s = sum12(sales.slice(12));
   const y1e = sum12(exp.slice(0,12)),    y2e = sum12(exp.slice(12));
   const y1n = sum12(ni.slice(0,12)),     y2n = sum12(ni.slice(12));
+  const y1ci= sum12(cf.cashIn.slice(0,12)), y2ci= sum12(cf.cashIn.slice(12));
+  const y1co= sum12(cf.cashOut.slice(0,12)),y2co= sum12(cf.cashOut.slice(12));
   const growth = y1s > 0 ? ((y2s-y1s)/y1s*100).toFixed(1)+'%' : 'N/A';
+  const netGrowth = y1n !== 0 ? ((y2n-y1n)/Math.abs(y1n)*100).toFixed(1)+'%' : 'N/A';
   let cumNI=0, beMo='Not yet reached';
   for(let i=0;i<24;i++){cumNI+=fv(ni[i]);if(cumNI>=0){beMo=labels[i];break;}}
+  const profMargin1 = y1s>0?(y1n/y1s*100).toFixed(1)+'%':'N/A';
+  const profMargin2 = y2s>0?(y2n/y2s*100).toFixed(1)+'%':'N/A';
+  const expRatio1 = y1s>0?(y1e/y1s*100).toFixed(1)+'%':'N/A';
+  const expRatio2 = y2s>0?(y2e/y2s*100).toFixed(1)+'%':'N/A';
+  const closingBal = cf.closing[23]||0;
 
-  addSheet(wb, 'Summary', [
-    [TL(S.bizName||'Business Name'), E(), E(), E()],
-    [IN('Financial Forecast - 2-Year Projection'), E(), E(), E()],
-    [E(),E(),E(),E()],
-    [H(''),            H('Year 1'),         H('Year 2'),         H('Change / Note')],
-    [G('Total Sales'),       MT(y1s), MT(y2s), {v:growth,t:'s',s:BLDS}],
-    [G('Total Expenses'),    MT(y1e), MT(y2e), E()],
-    [G('Net Income'),        MG(y1n), MG(y2n), E()],
-    [E(),E(),E(),E()],
-    [G('Break-Even Month'), {v:beMo,t:'s',s:BLDS}, E(), E()],
-    [G('Forecast Period Y1'), {v:y1L[0]+' - '+y1L[11],t:'s',s:LBLS}, E(), E()],
-    [G('Forecast Period Y2'), {v:y2L[0]+' - '+y2L[11],t:'s',s:LBLS}, E(), E()],
-    [E(),E(),E(),E()],
-    [H('Business Information'), H(''), E(), E()],
-    [L('Business Name'),  IN(S.bizName||'')],
-    [L('Owner / Manager'),IN(S.ownerName||'')],
-    [L('Industry'),       IN(S.industry||'')],
-    [L('Email'),          IN(S.email||'')],
-    [L('Phone'),          IN(S.phone||'')],
-    [L('Advisor'),        IN(S.advisor||'')],
-    [L('Forecast Start'), IN(S.startDate||'')],
-    [L('Program'),        IN(S.program||'PowerUp Ready')],
-  ], [32,18,18,20],
-  [{s:{r:0,c:0},e:{r:0,c:3}},{s:{r:1,c:0},e:{r:1,c:3}},{s:{r:12,c:0},e:{r:12,c:1}}]);
+  // Month labels short (3-char)
+  const y1Sh = y1L.map(l=>l.split(' ')[0].slice(0,3)+' '+l.split(' ')[1]);
+  const y2Sh = y2L.map(l=>l.split(' ')[0].slice(0,3)+' '+l.split(' ')[1]);
+
+  const sumRows = [
+    // Title banner (row 0)
+    [TL('  PowerUp Financial Forecast — 2-Year Summary'), ...Array(13).fill({v:'',t:'s',s:{fill:{fgColor:{rgb:'30347E'}}}})],
+    [SB('  '+(S.bizName||'Business Name')+' | '+y1L[0]+' – '+y2L[11]), ...Array(13).fill({v:'',t:'s',s:{fill:{fgColor:{rgb:'30347E'}}}})],
+    [E(),...Array(13).fill(E())],
+
+    // ── KPI Section header (row 3)
+    [SC('  KEY PERFORMANCE INDICATORS'), ...Array(13).fill({v:'',t:'s',s:SECT})],
+
+    // KPI label row (row 4) — 4 KPI blocks of 3 cols + gaps
+    [KL('YEAR 1 REVENUE'), E(), E(), KL('YEAR 2 REVENUE'), E(), E(), KL('YEAR 1 NET INCOME'), E(), E(), KL('YEAR 2 NET INCOME'), E(), E(), E(), E()],
+    [KV(y1s), E(), E(), KV(y2s), E(), E(), KVR(y1n), E(), E(), KVR(y2n), E(), E(), E(), E()],
+    [KL('Year 1: '+y1L[0]+' – '+y1L[11]), E(), E(), KL('Year 2: '+y2L[0]+' – '+y2L[11]), E(), E(), KL('Margin: '+profMargin1), E(), E(), KL('Margin: '+profMargin2), E(), E(), E(), E()],
+    [E(),...Array(13).fill(E())],
+
+    // ── Year vs Year comparison (row 8)
+    [SC('  YEAR-OVER-YEAR COMPARISON'), ...Array(13).fill({v:'',t:'s',s:SECT})],
+    [H('Metric'), H('Year 1'), H('Year 2'), H('Change'), H('Notes'), ...Array(9).fill(E())],
+    [G('Total Revenue'),     MT(y1s), MT(y2s), {v:growth,t:'s',s:BLDS},    {v:'Sales growth year over year',t:'s',s:INFO}, ...Array(9).fill(E())],
+    [G('Total Expenses'),    MT(y1e), MT(y2e), {v:expRatio1+' → '+expRatio2+' of sales',t:'s',s:INFO}, {v:'Expense ratio vs revenue',t:'s',s:INFO}, ...Array(9).fill(E())],
+    [G('Net Income'),        MG(y1n), MG(y2n), {v:netGrowth,t:'s',s:BLDS}, {v:'Profitability growth',t:'s',s:INFO}, ...Array(9).fill(E())],
+    [G('Total Cash In'),     MT(y1ci),MT(y2ci),E(), E(), ...Array(9).fill(E())],
+    [G('Total Cash Out'),    MT(y1co),MT(y2co),E(), E(), ...Array(9).fill(E())],
+    [G('Closing Cash Balance (Y2)'), MG(closingBal), E(), E(), E(), ...Array(9).fill(E())],
+    [G('Break-Even Month'),  {v:beMo,t:'s',s:BLDS}, E(), E(), E(), ...Array(9).fill(E())],
+    [E(),...Array(13).fill(E())],
+
+    // ── Year 1 monthly P&L (row 18)
+    [SC2('  YEAR 1 MONTHLY INCOME STATEMENT — '+y1L[0]+' to '+y1L[11]), ...Array(13).fill({v:'',t:'s',s:SECT2})],
+    [H(''), ...y1Sh.map(l=>H(l)), H('Y1 TOTAL')],
+    [G('Revenue'),  ...sales.slice(0,12).map(v=>MT(v)), MG(y1s)],
+    [G('Expenses'), ...exp.slice(0,12).map(v=>MT(v)),   MG(y1e)],
+    [G('Net Income'),...ni.slice(0,12).map(v=>MC(v)),   MG(y1n)],
+    [G('Cash In'),  ...cf.cashIn.slice(0,12).map(v=>MT(v)), MG(y1ci)],
+    [G('Cash Out'), ...cf.cashOut.slice(0,12).map(v=>MT(v)),MG(y1co)],
+    [G('Closing Balance'), ...cf.closing.slice(0,12).map(v=>MC(v)), MC(cf.closing[11])],
+    [E(),...Array(13).fill(E())],
+
+    // ── Year 2 monthly P&L (row 27)
+    [SC2('  YEAR 2 MONTHLY INCOME STATEMENT — '+y2L[0]+' to '+y2L[11]), ...Array(13).fill({v:'',t:'s',s:SECT2})],
+    [H(''), ...y2Sh.map(l=>H(l)), H('Y2 TOTAL')],
+    [G('Revenue'),  ...sales.slice(12).map(v=>MT(v)), MG(y2s)],
+    [G('Expenses'), ...exp.slice(12).map(v=>MT(v)),   MG(y2e)],
+    [G('Net Income'),...ni.slice(12).map(v=>MC(v)),   MG(y2n)],
+    [G('Cash In'),  ...cf.cashIn.slice(12).map(v=>MT(v)), MG(y2ci)],
+    [G('Cash Out'), ...cf.cashOut.slice(12).map(v=>MT(v)),MG(y2co)],
+    [G('Closing Balance'), ...cf.closing.slice(12).map(v=>MC(v)), MC(cf.closing[23])],
+    [E(),...Array(13).fill(E())],
+
+    // ── Expense breakdown (row 36)
+    [SC('  FIXED OPERATING EXPENSES BREAKDOWN'), ...Array(13).fill({v:'',t:'s',s:SECT})],
+    [H('Expense Category'), H('Year 1 Total'), H('Year 2 Total'), H('% of Y1 Revenue'), H('% of Y2 Revenue'), ...Array(9).fill(E())],
+    ...Object.values(S.expenses).map(e => {
+      const et1=sum12(e.y1), et2=sum12(e.y2);
+      return [L(e.label), MT(et1), MT(et2),
+        {v:y1s>0?(et1/y1s*100).toFixed(1)+'%':'N/A',t:'s',s:INFO},
+        {v:y2s>0?(et2/y2s*100).toFixed(1)+'%':'N/A',t:'s',s:INFO},
+        ...Array(9).fill(E())];
+    }),
+    [G('TOTAL EXPENSES'), MG(y1e), MG(y2e), {v:expRatio1,t:'s',s:BLDS}, {v:expRatio2,t:'s',s:BLDS}, ...Array(9).fill(E())],
+    [E(),...Array(13).fill(E())],
+
+    // ── Business information
+    [SC('  BUSINESS INFORMATION'), ...Array(13).fill({v:'',t:'s',s:SECT})],
+    [L('Business Name'),    IN(S.bizName||''),   E(), L('Forecast Period Y1'), IN(y1L[0]+' – '+y1L[11]), ...Array(9).fill(E())],
+    [L('Owner / Manager'),  IN(S.ownerName||''), E(), L('Forecast Period Y2'), IN(y2L[0]+' – '+y2L[11]), ...Array(9).fill(E())],
+    [L('Industry'),         IN(S.industry||''),  E(), L('Break-Even Month'),   {v:beMo,t:'s',s:INFO}, ...Array(9).fill(E())],
+    [L('Email'),            IN(S.email||''),     E(), L('Profit Margin Y1'),   {v:profMargin1,t:'s',s:INFO}, ...Array(9).fill(E())],
+    [L('Phone'),            IN(S.phone||''),     E(), L('Profit Margin Y2'),   {v:profMargin2,t:'s',s:INFO}, ...Array(9).fill(E())],
+    [L('Business Advisor'), IN(S.advisor||''),   E(), L('Program'),            IN(S.program||'PowerUp Ready'), ...Array(9).fill(E())],
+    [L('Generated'),        IN(new Date().toLocaleDateString('en-CA')), ...Array(12).fill(E())],
+  ];
+
+  const sumCols = [28, 13, 13, 18, 20, 9, 9, 9, 9, 9, 9, 9, 9, 12];
+  const sumMerges = [
+    {s:{r:0,c:0},e:{r:0,c:13}}, {s:{r:1,c:0},e:{r:1,c:13}},
+    {s:{r:3,c:0},e:{r:3,c:13}},
+    {s:{r:4,c:0},e:{r:4,c:2}},  {s:{r:4,c:3},e:{r:4,c:5}},  {s:{r:4,c:6},e:{r:4,c:8}},  {s:{r:4,c:9},e:{r:4,c:11}},
+    {s:{r:5,c:0},e:{r:5,c:2}},  {s:{r:5,c:3},e:{r:5,c:5}},  {s:{r:5,c:6},e:{r:5,c:8}},  {s:{r:5,c:9},e:{r:5,c:11}},
+    {s:{r:6,c:0},e:{r:6,c:2}},  {s:{r:6,c:3},e:{r:6,c:5}},  {s:{r:6,c:6},e:{r:6,c:8}},  {s:{r:6,c:9},e:{r:6,c:11}},
+    {s:{r:8,c:0},e:{r:8,c:13}},
+    {s:{r:18,c:0},e:{r:18,c:13}},
+    {s:{r:27,c:0},e:{r:27,c:13}},
+  ];
+  addSheet(wb, '📊 Summary', sumRows, sumCols, sumMerges);
 
   // ── SHEET 2: START-UP COSTS ──────────────────────────────────────────────────
   const suRows = [
